@@ -12,74 +12,136 @@ class EvaluasiUinApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Evaluasi Nilai MK • UIN Salatiga',
       debugShowCheckedModeBanner: false,
+      title: 'Evaluasi Nilai MK',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF657F58)),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)),
         useMaterial3: true,
       ),
-      home: const WebViewPage(),
+      home: const EvaluasiWebViewPage(),
     );
   }
 }
 
-class WebViewPage extends StatefulWidget {
-  const WebViewPage({super.key});
+class EvaluasiWebViewPage extends StatefulWidget {
+  const EvaluasiWebViewPage({super.key});
 
   @override
-  State<WebViewPage> createState() => _WebViewPageState();
+  State<EvaluasiWebViewPage> createState() => _EvaluasiWebViewPageState();
 }
 
-class _WebViewPageState extends State<WebViewPage> {
+class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
+  static const String _targetUrl = 'https://evaluasinilaimk.infinityfree.io';
+
   late final WebViewController _controller;
   int _progress = 0;
+  String? _errorDescription;
 
   @override
   void initState() {
     super.initState();
+
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (int progress) {
+            if (!mounted) return;
             setState(() {
               _progress = progress;
+              if (progress == 100) {
+                _errorDescription = null;
+              }
             });
+          },
+          onPageStarted: (String url) {
+            if (!mounted) return;
+            setState(() {
+              _errorDescription = null;
+            });
+          },
+          onWebResourceError: (WebResourceError error) {
+            if (error.isForMainFrame ?? true) {
+              if (!mounted) return;
+              setState(() {
+                _errorDescription = error.description;
+              });
+            }
           },
         ),
       )
-      ..loadRequest(Uri.parse('https://evaluasinilaimk.infinityfree.io'));
+      ..loadRequest(Uri.parse(_targetUrl));
+  }
+
+  Future<void> _reloadPage() async {
+    setState(() {
+      _errorDescription = null;
+      _progress = 0;
+    });
+    await _controller.reload();
   }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (bool didPop, dynamic result) async {
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
         if (didPop) return;
         if (await _controller.canGoBack()) {
           await _controller.goBack();
-        } else {
-          if (context.mounted) {
-            Navigator.of(context).pop();
-          }
+        } else if (context.mounted) {
+          Navigator.of(context).pop();
         }
       },
       child: Scaffold(
-        body: SafeArea(
-          child: Column(
-            children: [
-              if (_progress < 100)
-                LinearProgressIndicator(
-                  value: _progress / 100,
-                  minHeight: 3,
-                ),
-              Expanded(
-                child: WebViewWidget(controller: _controller),
-              ),
-            ],
-          ),
+        appBar: AppBar(
+          title: const Text('Evaluasi Nilai MK'),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Muat ulang',
+              onPressed: _reloadPage,
+            ),
+          ],
+          bottom: _progress > 0 && _progress < 100
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(3),
+                  child: LinearProgressIndicator(value: _progress / 100),
+                )
+              : null,
         ),
+        body: _errorDescription != null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.wifi_off, size: 48),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'Halaman gagal dimuat',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _errorDescription!,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      ElevatedButton.icon(
+                        onPressed: _reloadPage,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : WebViewWidget(controller: _controller),
       ),
     );
   }
