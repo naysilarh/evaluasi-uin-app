@@ -11,11 +11,24 @@ class EvaluasiUinApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const sageGreen = Color(0xFF789A7A);
+    const softCreamWhite = Color(0xFFF7FAF7);
+
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Evaluasi Nilai MK',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)),
+        scaffoldBackgroundColor: softCreamWhite,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: sageGreen,
+          primary: sageGreen,
+          surface: softCreamWhite,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: sageGreen,
+          foregroundColor: Colors.white,
+          elevation: 0,
+        ),
         useMaterial3: true,
       ),
       home: const EvaluasiWebViewPage(),
@@ -43,6 +56,7 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
 
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFFF7FAF7))
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (int progress) {
@@ -106,7 +120,11 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
           bottom: _progress > 0 && _progress < 100
               ? PreferredSize(
                   preferredSize: const Size.fromHeight(3),
-                  child: LinearProgressIndicator(value: _progress / 100),
+                  child: LinearProgressIndicator(
+                    value: _progress / 100,
+                    color: Colors.white,
+                    backgroundColor: Colors.white24,
+                  ),
                 )
               : null,
         ),
@@ -117,7 +135,11 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.wifi_off, size: 48),
+                      const Icon(
+                        Icons.wifi_off,
+                        size: 48,
+                        color: Color(0xFF789A7A),
+                      ),
                       const SizedBox(height: 12),
                       const Text(
                         'Halaman gagal dimuat',
@@ -133,6 +155,10 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
                       ),
                       const SizedBox(height: 16),
                       ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF789A7A),
+                          foregroundColor: Colors.white,
+                        ),
                         onPressed: _reloadPage,
                         icon: const Icon(Icons.refresh),
                         label: const Text('Coba Lagi'),
