@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -73,6 +74,18 @@ class _WebViewHomePageState extends State<WebViewHomePage> {
     if (_controller.platform is AndroidWebViewController) {
       final androidController = _controller.platform as AndroidWebViewController;
       androidController.setMediaPlaybackRequiresUserGesture(false);
+      androidController.setOnShowFileSelector((FileSelectorParams params) async {
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
+          allowMultiple: params.mode == FileSelectorMode.openMultiple,
+        );
+        if (result == null || result.files.isEmpty) return <String>[];
+        return result.files
+            .where((f) => f.path != null)
+            .map((f) => Uri.file(f.path!).toString())
+            .toList();
+      });
     }
   }
 
@@ -85,7 +98,8 @@ class _WebViewHomePageState extends State<WebViewHomePage> {
       final base64Str = (decoded['base64'] ?? '') as String;
       if (base64Str.isEmpty) return;
 
-      final filename = (decoded['filename'] ?? 'e-kartu-uin-salatiga.png') as String;
+      final filename =
+          (decoded['filename'] ?? 'e-kartu-uin-salatiga.png') as String;
       final bytes = base64Decode(base64Str);
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/$filename');
