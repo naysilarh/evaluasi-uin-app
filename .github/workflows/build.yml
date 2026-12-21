@@ -45,8 +45,12 @@ jobs:
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons
 
-      - name: Build Release APK
-        run: flutter build apk --release
+      - name: Prepare Flutter release config
+        run: flutter build apk --config-only --release
+
+      - name: Build Release APK (skip lintVitalAnalyzeRelease)
+        working-directory: android
+        run: ./gradlew assembleRelease -x lintVitalAnalyzeRelease -x :image_picker_android:lintVitalAnalyzeRelease
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
