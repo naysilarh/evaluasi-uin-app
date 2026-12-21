@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -47,6 +47,8 @@ class EvaluasiWebViewPage extends StatefulWidget {
 
 class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
   static const String _targetUrl = 'https://evaluasinilaimk.infinityfree.io';
+  static const MethodChannel _pickerChannel =
+      MethodChannel('evaluasi_uin/file_picker');
 
   late final WebViewController _controller;
   int _progress = 0;
@@ -73,23 +75,15 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
       ..setBackgroundColor(const Color(0xFFF7FAF7))
       ..addJavaScriptChannel(
         'PrintChannel',
-        onMessageReceived: (JavaScriptMessage message) async {
+        onMessageReceived: (JavaScriptMessage message) {
           if (message.message != 'print' || !mounted) return;
-          final currentUrl = await _controller.currentUrl() ?? _targetUrl;
-          final uri = Uri.parse(currentUrl);
-          final launched = await launchUrl(
-            uri,
-            mode: LaunchMode.externalApplication,
-          );
-          if (!launched && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Tidak bisa membuka browser. Buka halaman di Chrome lalu cetak/simpan PDF.',
-                ),
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Gunakan tombol Simpan PNG E-Kartu di halaman profil atau buka di Chrome untuk cetak PDF.',
               ),
-            );
-          }
+            ),
+          );
         },
       )
       ..setNavigationDelegate(
@@ -98,9 +92,7 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
             if (!mounted) return;
             setState(() {
               _progress = progress;
-              if (progress == 100) {
-                _errorDescription = null;
-              }
+              if (progress == 100) _errorDescription = null;
             });
           },
           onPageStarted: (String url) async {
@@ -126,6 +118,16 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
           _controller.platform as AndroidWebViewController;
       AndroidWebViewController.enableDebugging(false);
       androidController.setMediaPlaybackRequiresUserGesture(false);
+      androidController.setOnShowFileSelector((FileSelectorParams params) async {
+        try {
+          final uriString =
+              await _pickerChannel.invokeMethod<String>('pickImage');
+          if (uriString == null || uriString.isEmpty) return [];
+          return [uriString];
+        } catch (_) {
+          return [];
+        }
+      });
     }
   }
 
