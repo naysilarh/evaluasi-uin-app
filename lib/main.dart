@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -59,6 +60,18 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFFF7FAF7))
+      ..addJavaScriptChannel(
+        'PrintChannel',
+        onMessageReceived: (JavaScriptMessage message) async {
+          if (message.message == 'print') {
+            final currentUrl = await _controller.currentUrl() ?? _targetUrl;
+            final uri = Uri.parse(currentUrl);
+            if (await canLaunchUrl(uri)) {
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            }
+          }
+        },
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (int progress) {
@@ -75,6 +88,15 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
             setState(() {
               _errorDescription = null;
             });
+          },
+          onPageFinished: (String url) async {
+            await _controller.runJavaScript('''
+              window.print = function() {
+                if (window.PrintChannel) {
+                  window.PrintChannel.postMessage('print');
+                }
+              };
+            ''');
           },
           onWebResourceError: (WebResourceError error) {
             if (error.isForMainFrame ?? true) {
@@ -98,10 +120,10 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
   }
 
   Future<List<String>> _androidFilePicker(FileSelectorParams params) async {
+    final isImageOnly = params.acceptTypes.any((t) => t.startsWith('image/'));
     final result = await FilePicker.platform.pickFiles(
       allowMultiple: params.mode == FileSelectorMode.openMultiple,
-      type: FileType.custom,
-      allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+      type: isImageOnly ? FileType.image : FileType.any,
     );
 
     if (result == null) return [];
