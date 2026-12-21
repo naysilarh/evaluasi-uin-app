@@ -73,10 +73,6 @@ class _WebViewHomePageState extends State<WebViewHomePage> {
     if (_controller.platform is AndroidWebViewController) {
       final androidController = _controller.platform as AndroidWebViewController;
       androidController.setMediaPlaybackRequiresUserGesture(false);
-      AndroidWebViewCookieManager.instance.setAcceptThirdPartyCookies(
-        WebViewCookieManager().platform as AndroidWebViewCookieManager,
-        true,
-      );
     }
   }
 
@@ -110,7 +106,8 @@ class _WebViewHomePageState extends State<WebViewHomePage> {
 
   Future<void> _handlePrintMessage(JavaScriptMessage msg) async {
     try {
-      String targetUrl = '${_baseUrl}api/profil.php?action=print_card&t=${DateTime.now().millisecondsSinceEpoch}';
+      String targetUrl =
+          '${_baseUrl}api/profil.php?action=print_card&t=${DateTime.now().millisecondsSinceEpoch}';
       final raw = msg.message.trim();
 
       if (raw.startsWith('{')) {
