@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -13,58 +17,29 @@ class EvaluasiUinApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const sageGreen = Color(0xFF789A7A);
-    const softCreamWhite = Color(0xFFF7FAF7);
-
     return MaterialApp(
-      debugShowCheckedModeBanner: false,
       title: 'Evaluasi Nilai MK',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        scaffoldBackgroundColor: softCreamWhite,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: sageGreen,
-          primary: sageGreen,
-          surface: softCreamWhite,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: sageGreen,
-          foregroundColor: Colors.white,
-          elevation: 0,
-        ),
+        colorSchemeSeed: const Color(0xFF657F58),
         useMaterial3: true,
       ),
-      home: const EvaluasiWebViewPage(),
+      home: const WebViewHomePage(),
     );
   }
 }
 
-class EvaluasiWebViewPage extends StatefulWidget {
-  const EvaluasiWebViewPage({super.key});
+class WebViewHomePage extends StatefulWidget {
+  const WebViewHomePage({super.key});
 
   @override
-  State<EvaluasiWebViewPage> createState() => _EvaluasiWebViewPageState();
+  State<WebViewHomePage> createState() => _WebViewHomePageState();
 }
 
-class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
-  static const String _targetUrl = 'https://evaluasinilaimk.infinityfree.io';
-  static const MethodChannel _pickerChannel =
-      MethodChannel('evaluasi_uin/file_picker');
-
+class _WebViewHomePageState extends State<WebViewHomePage> {
+  static const String _baseUrl = 'https://evaluasinilaimk.infinityfree.io/';
   late final WebViewController _controller;
-  int _progress = 0;
-  String? _errorDescription;
-
-  static const String _printHookJs = '''
-    (function() {
-      if (window.__printHooked) return;
-      window.__printHooked = true;
-      window.print = function() {
-        if (window.PrintChannel) {
-          window.PrintChannel.postMessage('print');
-        }
-      };
-    })();
-  ''';
+  bool _isLoading = true;
 
   @override
   void initState() {
@@ -72,143 +47,124 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
 
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0xFFF7FAF7))
-      ..addJavaScriptChannel(
-        'PrintChannel',
-        onMessageReceived: (JavaScriptMessage message) {
-          if (message.message != 'print' || !mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Gunakan tombol Simpan PNG E-Kartu di halaman profil atau buka di Chrome untuk cetak PDF.',
-              ),
-            ),
-          );
-        },
-      )
       ..setNavigationDelegate(
         NavigationDelegate(
-          onProgress: (int progress) {
-            if (!mounted) return;
-            setState(() {
-              _progress = progress;
-              if (progress == 100) _errorDescription = null;
-            });
+          onPageStarted: (_) {
+            if (mounted) setState(() => _isLoading = true);
           },
-          onPageStarted: (String url) async {
-            if (!mounted) return;
-            setState(() => _errorDescription = null);
-            await _controller.runJavaScript(_printHookJs);
+          onPageFinished: (_) {
+            if (mounted) setState(() => _isLoading = false);
           },
-          onPageFinished: (String url) async {
-            await _controller.runJavaScript(_printHookJs);
-          },
-          onWebResourceError: (WebResourceError error) {
-            if (error.isForMainFrame ?? true) {
-              if (!mounted) return;
-              setState(() => _errorDescription = error.description);
-            }
+          onNavigationRequest: (NavigationRequest request) {
+            return NavigationDecision.navigate;
           },
         ),
       )
-      ..loadRequest(Uri.parse(_targetUrl));
+      ..addJavaScriptChannel(
+        'ExportChannel',
+        onMessageReceived: _handleExportMessage,
+      )
+      ..addJavaScriptChannel(
+        'PrintChannel',
+        onMessageReceived: _handlePrintMessage,
+      )
+      ..loadRequest(Uri.parse('${_baseUrl}profil.php'));
 
     if (_controller.platform is AndroidWebViewController) {
-      final androidController =
-          _controller.platform as AndroidWebViewController;
-      AndroidWebViewController.enableDebugging(false);
+      final androidController = _controller.platform as AndroidWebViewController;
       androidController.setMediaPlaybackRequiresUserGesture(false);
-      androidController.setOnShowFileSelector((FileSelectorParams params) async {
-        try {
-          final uriString =
-              await _pickerChannel.invokeMethod<String>('pickImage');
-          if (uriString == null || uriString.isEmpty) return [];
-          return [uriString];
-        } catch (_) {
-          return [];
-        }
-      });
+      AndroidWebViewCookieManager.instance.setAcceptThirdPartyCookies(
+        WebViewCookieManager().platform as AndroidWebViewCookieManager,
+        true,
+      );
     }
   }
 
-  Future<void> _reloadPage() async {
-    setState(() {
-      _errorDescription = null;
-      _progress = 0;
-    });
-    await _controller.reload();
+  Future<void> _handleExportMessage(JavaScriptMessage msg) async {
+    try {
+      final decoded = jsonDecode(msg.message);
+      if (decoded is! Map<String, dynamic>) return;
+      if (decoded['type'] != 'save_png') return;
+
+      final base64Str = (decoded['base64'] ?? '') as String;
+      if (base64Str.isEmpty) return;
+
+      final filename = (decoded['filename'] ?? 'e-kartu-uin-salatiga.png') as String;
+      final bytes = base64Decode(base64Str);
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/$filename');
+      await file.writeAsBytes(bytes, flush: true);
+
+      if (!mounted) return;
+      await Share.shareXFiles(
+        [XFile(file.path)],
+        text: 'E-Kartu UIN Salatiga',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyimpan PNG: $e')),
+      );
+    }
+  }
+
+  Future<void> _handlePrintMessage(JavaScriptMessage msg) async {
+    try {
+      String targetUrl = '${_baseUrl}api/profil.php?action=print_card&t=${DateTime.now().millisecondsSinceEpoch}';
+      final raw = msg.message.trim();
+
+      if (raw.startsWith('{')) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic> && decoded['url'] is String) {
+          final rel = (decoded['url'] as String).trim();
+          targetUrl = rel.startsWith('http') ? rel : '$_baseUrl$rel';
+        }
+      } else if (raw.startsWith('http')) {
+        targetUrl = raw;
+      } else if (raw.startsWith('api/')) {
+        targetUrl = '$_baseUrl$raw';
+      }
+
+      await _controller.loadRequest(Uri.parse(targetUrl));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuka halaman cetak: $e')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (bool didPop, Object? result) async {
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (await _controller.canGoBack()) {
           await _controller.goBack();
-        } else if (context.mounted) {
-          Navigator.of(context).pop();
+        } else if (mounted) {
+          Navigator.of(context).maybePop();
         }
       },
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Evaluasi Nilai MK'),
+          backgroundColor: const Color(0xFF657F58),
+          foregroundColor: Colors.white,
           actions: [
             IconButton(
               icon: const Icon(Icons.refresh),
-              tooltip: 'Muat ulang',
-              onPressed: _reloadPage,
+              onPressed: () => _controller.reload(),
             ),
           ],
-          bottom: _progress > 0 && _progress < 100
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(3),
-                  child: LinearProgressIndicator(
-                    value: _progress / 100,
-                    color: Colors.white,
-                    backgroundColor: Colors.white24,
-                  ),
-                )
-              : null,
         ),
-        body: _errorDescription != null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.wifi_off,
-                        size: 48,
-                        color: Color(0xFF789A7A),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Halaman gagal dimuat',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(_errorDescription!, textAlign: TextAlign.center),
-                      const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF789A7A),
-                          foregroundColor: Colors.white,
-                        ),
-                        onPressed: _reloadPage,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Coba Lagi'),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-            : WebViewWidget(controller: _controller),
+        body: Stack(
+          children: [
+            WebViewWidget(controller: _controller),
+            if (_isLoading)
+              const LinearProgressIndicator(minHeight: 3),
+          ],
+        ),
       ),
     );
   }
