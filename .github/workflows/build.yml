@@ -37,17 +37,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-flutter-
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Clean & Get
+        run: |
+          flutter clean
+          flutter pub get
 
       - name: Generate launcher icons
         run: dart run flutter_launcher_icons
 
-      - name: Clean & Get
-        run: |
-              flutter clean 
-              flutter pub get
-    
       - name: Build Release APK
         run: flutter build apk --release
 
