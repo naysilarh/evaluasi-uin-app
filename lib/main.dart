@@ -52,6 +52,18 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
   int _progress = 0;
   String? _errorDescription;
 
+  static const String _printHookJs = '''
+    (function() {
+      if (window.__printHooked) return;
+      window.__printHooked = true;
+      window.print = function() {
+        if (window.PrintChannel) {
+          window.PrintChannel.postMessage('print');
+        }
+      };
+    })();
+  ''';
+
   @override
   void initState() {
     super.initState();
@@ -62,12 +74,21 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
       ..addJavaScriptChannel(
         'PrintChannel',
         onMessageReceived: (JavaScriptMessage message) async {
-          if (message.message == 'print') {
-            final currentUrl = await _controller.currentUrl() ?? _targetUrl;
-            final uri = Uri.parse(currentUrl);
-            if (await canLaunchUrl(uri)) {
-              await launchUrl(uri, mode: LaunchMode.externalApplication);
-            }
+          if (message.message != 'print' || !mounted) return;
+          final currentUrl = await _controller.currentUrl() ?? _targetUrl;
+          final uri = Uri.parse(currentUrl);
+          final launched = await launchUrl(
+            uri,
+            mode: LaunchMode.externalApplication,
+          );
+          if (!launched && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Tidak bisa membuka browser. Buka halaman di Chrome lalu cetak/simpan PDF.',
+                ),
+              ),
+            );
           }
         },
       )
@@ -82,27 +103,18 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
               }
             });
           },
-          onPageStarted: (String url) {
+          onPageStarted: (String url) async {
             if (!mounted) return;
-            setState(() {
-              _errorDescription = null;
-            });
+            setState(() => _errorDescription = null);
+            await _controller.runJavaScript(_printHookJs);
           },
           onPageFinished: (String url) async {
-            await _controller.runJavaScript('''
-              window.print = function() {
-                if (window.PrintChannel) {
-                  window.PrintChannel.postMessage('print');
-                }
-              };
-            ''');
+            await _controller.runJavaScript(_printHookJs);
           },
           onWebResourceError: (WebResourceError error) {
             if (error.isForMainFrame ?? true) {
               if (!mounted) return;
-              setState(() {
-                _errorDescription = error.description;
-              });
+              setState(() => _errorDescription = error.description);
             }
           },
         ),
@@ -179,10 +191,7 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        _errorDescription!,
-                        textAlign: TextAlign.center,
-                      ),
+                      Text(_errorDescription!, textAlign: TextAlign.center),
                       const SizedBox(height: 16),
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
