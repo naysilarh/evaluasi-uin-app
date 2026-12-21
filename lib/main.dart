@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -40,6 +40,7 @@ class WebViewHomePage extends StatefulWidget {
 class _WebViewHomePageState extends State<WebViewHomePage> {
   static const String _baseUrl = 'https://evaluasinilaimk.infinityfree.io/';
   late final WebViewController _controller;
+  final ImagePicker _picker = ImagePicker();
   bool _isLoading = true;
 
   @override
@@ -75,16 +76,12 @@ class _WebViewHomePageState extends State<WebViewHomePage> {
       final androidController = _controller.platform as AndroidWebViewController;
       androidController.setMediaPlaybackRequiresUserGesture(false);
       androidController.setOnShowFileSelector((FileSelectorParams params) async {
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['jpg', 'jpeg', 'png', 'webp'],
-          allowMultiple: params.mode == FileSelectorMode.openMultiple,
+        final XFile? picked = await _picker.pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 90,
         );
-        if (result == null || result.files.isEmpty) return <String>[];
-        return result.files
-            .where((f) => f.path != null)
-            .map((f) => Uri.file(f.path!).toString())
-            .toList();
+        if (picked == null) return <String>[];
+        return <String>[Uri.file(picked.path).toString()];
       });
     }
   }
