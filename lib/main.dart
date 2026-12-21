@@ -1,5 +1,7 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -85,6 +87,29 @@ class _EvaluasiWebViewPageState extends State<EvaluasiWebViewPage> {
         ),
       )
       ..loadRequest(Uri.parse(_targetUrl));
+
+    if (_controller.platform is AndroidWebViewController) {
+      final androidController =
+          _controller.platform as AndroidWebViewController;
+      AndroidWebViewController.enableDebugging(false);
+      androidController.setMediaPlaybackRequiresUserGesture(false);
+      androidController.setOnShowFileSelector(_androidFilePicker);
+    }
+  }
+
+  Future<List<String>> _androidFilePicker(FileSelectorParams params) async {
+    final result = await FilePicker.platform.pickFiles(
+      allowMultiple: params.mode == FileSelectorMode.openMultiple,
+      type: FileType.custom,
+      allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+    );
+
+    if (result == null) return [];
+
+    return result.paths
+        .whereType<String>()
+        .map((path) => Uri.file(path).toString())
+        .toList();
   }
 
   Future<void> _reloadPage() async {
