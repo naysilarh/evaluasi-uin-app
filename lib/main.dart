@@ -68,7 +68,7 @@ class _WebViewHomePageState extends State<WebViewHomePage> {
         'PrintChannel',
         onMessageReceived: _handlePrintMessage,
       )
-      ..loadRequest(Uri.parse('${_baseUrl}profil.php'));
+      ..loadRequest(Uri.parse('${_baseUrl}index.php'));
 
     if (_controller.platform is AndroidWebViewController) {
       final androidController = _controller.platform as AndroidWebViewController;
